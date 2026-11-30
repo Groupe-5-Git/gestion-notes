@@ -69,11 +69,19 @@ jobs:
               r"(\([a-zA-Z0-9._/-]+\))?!?: .+"
           )
 
-          invalid = [
-              commit["commit"]["message"].splitlines()[0]
-              for commit in commits
-              if not pattern.match(commit["commit"]["message"].splitlines()[0])
-          ]
+          invalid = []
+
+          for commit in commits:
+              message = commit["commit"]["message"].splitlines()[0]
+              parents = commit.get("parents", [])
+
+              # Ignorer les commits de fusion
+              if len(parents) > 1:
+                  continue
+
+              # Vérifier les commits ordinaires
+              if not pattern.match(message):
+                  invalid.append(message)
 
           if invalid:
               print("Messages de commit invalides :")
