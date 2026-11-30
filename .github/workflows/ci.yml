@@ -75,8 +75,8 @@ jobs:
               message = commit["commit"]["message"].splitlines()[0]
               parents = commit.get("parents", [])
 
-              # Ignorer les commits de fusion
-              if len(parents) > 1:
+              # Ignorer les commits de fusion Git et GitHub
+              if len(parents) > 1 or message.startswith("Merge pull request #"):
                   continue
 
               # Vérifier les commits ordinaires
