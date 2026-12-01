@@ -1,6 +1,6 @@
-import pytest # type: ignore
+import pytest  # type: ignore
 
-from gestion_notes.notes import admis, mention, moyenne, moyenne_ponderee # type: ignore
+from gestion_notes.notes import admis, mention, moyenne, moyenne_ponderee  # type: ignore
 
 
 def test_moyenne_simple():
