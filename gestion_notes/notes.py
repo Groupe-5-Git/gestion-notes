@@ -22,7 +22,7 @@ def moyenne_ponderee(notes, coefficients):
     if total == 0:
         raise ValueError("La somme des coefficients ne peut pas être nulle.")
 
-    return round(sum(n * c for n, c in zip(notes, coefficients)) / total, 2)
+        return round(sum(n * c for n, c in zip(notes, coefficients, strict=True)) / total, 2)
 
 
 def mention(m):
