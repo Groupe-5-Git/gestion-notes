@@ -68,6 +68,12 @@ python -m gestion_notes donnees/exemple.csv --tri nom
   4  Bella         13.00  Assez bien  Admis
   5  Fanta         11.00  Passable  Admis
   6  Daouda         9.33  Ajourné  Ajourné
+  
+Statistiques de la promotion :
+Moyenne : 13.05
+Médiane : 13.00
+Écart : 7.67
+Taux de réussite : 83.3 %
   ```
   
   Les colonnes sont : le rang, le nom, la moyenne, la mention, puis le statut
