@@ -22,6 +22,7 @@ def test_cli_etudiant_sans_notes(tmp_path, monkeypatch, capsys):
     assert "avertissement" in messages.lower()
     assert "Abena" in sortie.out
 
+
 def test_cli_tri_nom(tmp_path, capsys):
     fichier = tmp_path / "notes.csv"
     fichier.write_text(
@@ -31,7 +32,11 @@ def test_cli_tri_nom(tmp_path, capsys):
 
     main([str(fichier), "--tri", "nom"])
     sortie = capsys.readouterr().out
-    noms = [ligne.split()[1] for ligne in sortie.splitlines()]
+    noms = [
+        ligne.split()[1]
+        for ligne in sortie.splitlines()
+        if ligne.strip() and ligne.split()[0].isdigit()
+    ]
 
     assert noms == ["Abena", "Bella", "Carine"]
 
@@ -45,6 +50,29 @@ def test_cli_tri_moyenne(tmp_path, capsys):
 
     main([str(fichier), "--tri", "moyenne"])
     sortie = capsys.readouterr().out
-    noms = [ligne.split()[1] for ligne in sortie.splitlines()]
+    noms = [
+        ligne.split()[1]
+        for ligne in sortie.splitlines()
+        if ligne.strip() and ligne.split()[0].isdigit()
+    ]
 
     assert noms == ["Carine", "Abena", "Bella"]
+
+
+def test_cli_affiche_statistiques_promotion(monkeypatch, capsys):
+    monkeypatch.setattr(
+        "gestion_notes.__main__.lire_csv",
+        lambda _fichier: {
+            "Abena": [8],
+            "Bella": [12],
+            "Carine": [18],
+        },
+    )
+
+    main(["notes.csv"])
+    sortie = capsys.readouterr().out
+
+    assert "Moyenne : 12.67" in sortie
+    assert "Médiane : 12.00" in sortie
+    assert "Écart : 10.00" in sortie
+    assert "Taux de réussite : 66.7 %" in sortie
