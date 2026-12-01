@@ -6,6 +6,11 @@ commit_msg=$(head -n 1 "$commit_msg_file")
 
 pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+'
 
+if printf '%s\n' "$commit_msg" | grep -Eq '^Merge (branch|pull request) '; then
+    echo "Message de commit de fusion valide."
+    exit 0
+fi
+
 if ! printf '%s\n' "$commit_msg" | grep -Eq "$pattern"; then
 
     echo "ERREUR : Message de commit invalide."
