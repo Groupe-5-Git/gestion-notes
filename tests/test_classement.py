@@ -25,3 +25,37 @@ def test_ex_aequo_ordre_alphabetique():
         (3, "Bella", 13.0),
         (4, "Daouda", 9.0),
     ]
+def test_tri_par_nom():
+    etudiants = {
+        "Carine": [17],
+        "Bella": [13],
+        "Abena": [15],
+    }
+    assert classer(etudiants, tri="nom") == [
+        (1, "Abena", 15.0),
+        (2, "Bella", 13.0),
+        (3, "Carine", 17.0),
+    ]
+
+
+def test_tri_par_moyenne():
+    etudiants = {
+        "Bella": [13],
+        "Abena": [15],
+        "Carine": [17],
+    }
+    assert classer(etudiants, tri="moyenne") == [
+        (1, "Carine", 17.0),
+        (2, "Abena", 15.0),
+        (3, "Bella", 13.0),
+    ]
+
+
+def test_tri_par_defaut():
+    etudiants = {
+        "Abena": [12],
+        "Carine": [17],
+    }
+    assert classer(etudiants) == classer(
+        etudiants, tri="moyenne"
+    )
