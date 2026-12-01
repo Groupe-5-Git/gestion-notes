@@ -43,6 +43,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 ```
+
 ## Utilisation
 
 ```bash
@@ -79,6 +80,7 @@ python -m gestion_notes donnees/exemple.csv --json classement.json
   }
 ]
 ```
+
 ## Tests
 
 ```bash
