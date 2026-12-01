@@ -6,10 +6,36 @@ C'est le dépôt de départ du TP final du cours « Versionning avec Git et GitH
 
 ## Installation
 
+Python 3.10 ou plus récent est nécessaire. Vérifiez avec `python --version`
+(ou `python3 --version` sous Linux et macOS).
+
+### Windows
+
+Dans PowerShell :
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+Si PowerShell refuse d'activer l'environnement, utilisez l'invite de commandes
+(`cmd`) avec `.venv\Scripts\activate.bat`, ou Git Bash avec
+`source .venv/Scripts/activate`.
+
+### Linux
+
 ```bash
-python -m venv .venv
-# Windows (Git Bash) : source .venv/Scripts/activate
-# Linux / macOS      : source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
