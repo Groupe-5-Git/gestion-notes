@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+
+echo "Verification des fichiers avant commit..."
+
+errors=0
+max_size=$((5 * 1024 * 1024))
+
+while IFS= read -r -d '' file; do
+
+    filename="${file##*/}"
+
+    # 1. Verification des fichiers .env
+
+    if [ "$filename" = ".env" ]; then
+        echo "ERREUR : fichier .env interdit : $file"
+        errors=1
+    fi
+
+    # Recuperation du contenu prepare dans Git
+
+    blob=$(git rev-parse --verify ":$file" 2>/dev/null)
+
+    if [ -z "$blob" ]; then
+        continue
+    fi
+
+    # 2. Verification de la taille
+
+    size=$(git cat-file -s "$blob" 2>/dev/null)
+
+    if [ "$size" -gt "$max_size" ]; then
+        echo "ERREUR : fichier superieur a 5 Mo : $file"
+        errors=1
+    fi
+
+    # 3. Recherche des cles privees
+
+    if git cat-file blob "$blob" |
+        grep -aEq -- '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----'; then
+
+        echo "ERREUR : cle privee detectee dans $file"
+        errors=1
+    fi
+
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$errors" -ne 0 ]; then
+
+    echo "Commit refuse. Corrigez les problemes detectes."
+
+    exit 1
+fi
+
+echo "Toutes les verifications sont reussies."
+
+exit 0
