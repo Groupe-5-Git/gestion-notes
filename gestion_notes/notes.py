@@ -9,6 +9,22 @@ def moyenne(notes):
     return round(sum(notes) / len(notes), 2)
 
 
+def moyenne_ponderee(notes, coefficients):
+    """Moyenne pondérée : somme(note * coefficient) / somme(coefficients)."""
+    if not notes:
+        raise ValueError("Impossible de calculer la moyenne sans notes.")
+    if len(notes) != len(coefficients):
+        raise ValueError("Il faut autant de coefficients que de notes.")
+    if any(c < 0 for c in coefficients):
+        raise ValueError("Les coefficients ne peuvent pas être négatifs.")
+
+    total = sum(coefficients)
+    if total == 0:
+        raise ValueError("La somme des coefficients ne peut pas être nulle.")
+
+    return round(sum(n * c for n, c in zip(notes, coefficients)) / total, 2)
+
+
 def mention(m):
     """Mention correspondant à une moyenne sur 20."""
     if m < 10:
@@ -19,7 +35,9 @@ def mention(m):
         return "Assez bien"
     if m < 16:
         return "Bien"
-    return "Très bien"
+    if m < 18:
+        return "Très bien"
+    return "Excellent"
 
 
 def admis(m):
