@@ -50,6 +50,5 @@ def main(argv=None):
         exporter_csv(lignes, args.export)
         print(f"Classement exporté dans {args.export}")
 
-
 if __name__ == "__main__":
     main()
