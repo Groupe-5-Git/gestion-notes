@@ -66,10 +66,12 @@ python -m gestion_notes donnees/exemple.csv --json classement.json
   4  Bella         13.00  Assez bien  Admis
   5  Fanta         11.00  Passable  Admis
   6  Daouda         9.33  Ajourné  Ajourné
+  ```
+  
   Les colonnes sont : le rang, le nom, la moyenne, la mention, puis le statut
 (`Admis` ou `Ajourné`). Un étudiant ajourné a donc « Ajourné » à la fois comme
 mention et comme statut.
-```
+
 
 ### Exemple d'export JSON
 
