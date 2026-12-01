@@ -1,10 +1,11 @@
 """Ligne de commande : python -m gestion_notes donnees/exemple.csv"""
 import argparse
+import sys
 
 from .classement import classer
 from .export import exporter_csv, exporter_json
 from .lecture import lire_csv
-from .notes import mention
+from .notes import admis, mention
 
 
 def main(argv=None):
@@ -14,9 +15,20 @@ def main(argv=None):
     parser.add_argument("--json", metavar="FICHIER", help="exporter le classement en JSON")
     args = parser.parse_args(argv)
 
-    lignes = classer(lire_csv(args.fichier))
+    etudiants = lire_csv(args.fichier)
+
+    for nom, notes in list(etudiants.items()):
+        if not notes:
+            print(
+                f"Avertissement : {nom} ne possède aucune note.",
+                file=sys.stderr,
+            )
+            del etudiants[nom]
+
+    lignes = classer(etudiants)
     for rang, nom, moy in lignes:
-        print(f"{rang:>3}  {nom:<12} {moy:6.2f}  {mention(moy)}")
+        statut = "Admis" if admis(moy) else "Ajourné"
+        print(f"{rang:>3}  {nom:<12} {moy:6.2f}  {mention(moy)}  {statut}")
     if args.export:
         exporter_csv(lignes, args.export)
         print(f"Classement exporté dans {args.export}")
