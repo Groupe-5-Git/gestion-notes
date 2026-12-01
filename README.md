@@ -4,6 +4,11 @@ Petit outil en Python qui calcule les moyennes, les mentions et le classement d'
 
 C'est le dépôt de départ du TP final du cours « Versionning avec Git et GitHub » (Bachelor 3, KEYCE). Le code est volontairement simple : ce qui compte dans ce TP, c'est la façon dont votre équipe le fait évoluer avec Git et GitHub.
 
+## Site du projet
+
+Le site du projet, généré automatiquement à partir des versions et des commits :
+https://groupe-5-git.github.io/gestion-notes/
+
 ## Installation
 
 Python 3.10 ou plus récent est nécessaire. Vérifiez avec `python --version`
