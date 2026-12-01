@@ -58,7 +58,5 @@ def main(argv=None):
     if args.json:
         exporter_json(lignes, args.json)
         print(f"Classement exporté dans {args.json}")
-
-
 if __name__ == "__main__":
     main()
