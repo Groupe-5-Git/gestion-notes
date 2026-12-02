@@ -26,7 +26,7 @@ def moyenne(notes, coefficients=None):
         sum(n * c for n, c in zip(notes, coefficients, strict=True))
         / total,
         2,
-    )  
+    )
 
 
 def mention(m):
