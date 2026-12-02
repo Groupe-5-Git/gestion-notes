@@ -75,3 +75,17 @@ jobs:
               f.write(avis)
           print(avis)
           PY
+
+      - name: Publier l'avis en commentaire
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## Pré-revue automatique (IA)"
+            echo
+            echo "_Avis généré par un modèle d'IA : il peut se tromper ou inventer. Un humain doit toujours relire et approuver._"
+            echo
+            cat avis.md
+          } > commentaire.md
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file commentaire.md
