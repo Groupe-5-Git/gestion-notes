@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from gestion_notes.__main__ import main
 
 
@@ -76,3 +78,22 @@ def test_cli_affiche_statistiques_promotion(monkeypatch, capsys):
     assert "Médiane : 12.00" in sortie
     assert "Écart : 10.00" in sortie
     assert "Taux de réussite : 66.7 %" in sortie
+
+
+def test_cli_note_invalide(tmp_path, capsys):
+    fichier = tmp_path / "notes.csv"
+    fichier.write_text(
+        "Abena;15\nBella;25\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as erreur:
+        main([str(fichier)])
+
+    sortie = capsys.readouterr()
+
+    assert erreur.value.code == 2
+    assert "Note invalide" in sortie.err
+    assert "Bella" in sortie.err
+    assert "25" in sortie.err
+    assert sortie.out == ""
