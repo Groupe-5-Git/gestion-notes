@@ -69,7 +69,10 @@ jobs:
               method="POST",
           )
           with urllib.request.urlopen(request) as response:
-              avis = json.load(response)["choices"][0]["message"]["content"]
+              print("Statut HTTP :", response.status)
+              brut = response.read().decode("utf-8", errors="replace")
+          print("Début de la réponse :", brut[:500])
+          avis = json.loads(brut)["choices"][0]["message"]["content"]
 
           with open("avis.md", "w", encoding="utf-8") as f:
               f.write(avis)
