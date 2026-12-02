@@ -9,10 +9,30 @@ import csv
 def lire_csv(chemin):
     """Renvoie un dictionnaire {nom: [notes]}."""
     etudiants = {}
+
     with open(chemin, encoding="utf-8", newline="") as f:
         for ligne in csv.reader(f, delimiter=";"):
             if not ligne or ligne[0].startswith("#"):
                 continue
+
             nom, *notes = ligne
-            etudiants[nom.strip()] = [float(n.replace(",", ".")) for n in notes if n.strip()]
+            nom = nom.strip()
+            notes_valides = []
+
+            for n in notes:
+                if not n.strip():
+                    continue
+
+                note = float(n.replace(",", "."))
+
+                if not 0 <= note <= 20:
+                    raise ValueError(
+                        f"Note invalide pour {nom} : {note}. "
+                        "La note doit être comprise entre 0 et 20."
+                    )
+
+                notes_valides.append(note)
+
+            etudiants[nom] = notes_valides
+
     return etudiants
