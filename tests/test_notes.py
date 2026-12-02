@@ -23,3 +23,10 @@ def test_admis():
 def test_moyenne_vide():
     with pytest.raises(ValueError):
         moyenne([])
+
+
+def test_mention_excellent():
+    assert mention(17.99) == "Très bien"
+    assert mention(18) == "Excellent"
+    assert mention(19) == "Excellent"
+    assert mention(20) == "Excellent"
