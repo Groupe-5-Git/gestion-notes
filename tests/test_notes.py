@@ -24,24 +24,46 @@ def test_moyenne_vide():
     with pytest.raises(ValueError):
         moyenne([])
 
+
 def test_moyenne_ponderee():
     assert moyenne([10, 15], [1, 3]) == 13.75
+
+
 def test_moyenne_ponderee_coefficients_egaux():
     notes = [8, 12, 16]
     assert moyenne(notes, [2, 2, 2]) == moyenne(notes)
+
+
 def test_moyenne_ponderee_arrondie():
     assert moyenne([10, 11], [1, 2]) == 10.67
+
+
 def test_moyenne_ponderee_vide():
     with pytest.raises(ValueError):
         moyenne([], [])
+
+
 def test_moyenne_ponderee_tailles_differentes():
     with pytest.raises(ValueError):
         moyenne([10, 12], [1])
+
+
 def test_moyenne_ponderee_coefficient_negatif():
     with pytest.raises(ValueError):
         moyenne([10, 12], [1, -1])
+
+
 def test_moyenne_ponderee_somme_nulle():
     with pytest.raises(ValueError):
         moyenne([10, 12], [0, 0])
+
+
 def test_moyenne_ponderee_coefficient_nul():
     assert moyenne([10, 15], [0, 1]) == 15
+
+
+def test_mention_excellent():
+    assert mention(17.99) == "Très bien"
+    assert mention(18) == "Excellent"
+    assert mention(19) == "Excellent"
+    assert mention(20) == "Excellent"
