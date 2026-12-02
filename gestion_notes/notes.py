@@ -10,7 +10,7 @@ def moyenne(notes):
 
 
 def mention(m):
-    """Mention correspondant à une moyenne sur 20."""
+    """Mention correspondant a une moyenne sur 20."""
     if m < 10:
         return "Ajourné"
     if m < 12:
@@ -19,7 +19,9 @@ def mention(m):
         return "Assez bien"
     if m < 16:
         return "Bien"
-    return "Très bien"
+    if m < 18:
+        return "Très bien"
+    return "Excellent"
 
 
 def admis(m):
