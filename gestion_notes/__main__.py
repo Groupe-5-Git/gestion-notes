@@ -37,7 +37,10 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    etudiants = lire_csv(args.fichier)
+    try:
+        etudiants = lire_csv(args.fichier)
+    except ValueError as erreur:
+        parser.error(str(erreur))
 
     for nom, notes in list(etudiants.items()):
         if not notes:
