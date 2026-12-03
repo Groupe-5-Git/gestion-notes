@@ -3,6 +3,7 @@
 
 from collections import Counter
 from dataclasses import replace
+from time import monotonic
 
 from .analyzer import (
     AnalysisContext,
@@ -27,6 +28,7 @@ from .security import (
 )
 
 MAX_BATCHES = 6
+MAX_REVIEW_SECONDS = 900
 
 
 def prepare_batches(
@@ -172,6 +174,7 @@ def run_batched_review(
     pr: PullRequest,
     client: OllamaClient,
     max_batches: int = MAX_BATCHES,
+    max_seconds: float = MAX_REVIEW_SECONDS,
 ) -> tuple[AnalysisResult, ValidatedReview]:
     """Execute les lots et consolide les analyses validees."""
 
@@ -180,6 +183,12 @@ def run_batched_review(
             "Nombre maximal de lots invalide."
         )
 
+    if max_seconds <= 0:
+        raise AnalysisError(
+            "Budget temporel invalide."
+        )
+
+    started = monotonic()
     plan = prepare_batches(pr)
 
     expected = Counter(
@@ -214,6 +223,18 @@ def run_batched_review(
                     filename,
                     "Limite du nombre de lots atteinte",
                 )
+            continue
+
+        if monotonic() - started >= max_seconds:
+            for filename in context.analyzed_files:
+                failed.setdefault(
+                    filename,
+                    "Budget temporel atteint",
+                )
+
+            print(
+                f"Lot {index} : budget temporel atteint"
+            )
             continue
 
         print(

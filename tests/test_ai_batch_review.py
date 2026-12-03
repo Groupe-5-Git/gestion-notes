@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from outils.ai_guardian import batch_review
 from outils.ai_guardian.analyzer import AnalysisError
 from outils.ai_guardian.batch_review import (
     prepare_batches,
@@ -279,3 +280,54 @@ def test_batch_execution_limit():
     assert "Limite du nombre de lots" in (
         result.context.skipped_files[0].reason
     )
+
+
+def test_batch_time_budget(monkeypatch):
+    pr = make_pr(make_large_file())
+    client = FakeClient()
+
+    clock = iter([0.0, 0.0, 11.0])
+
+    monkeypatch.setattr(
+        batch_review,
+        "monotonic",
+        lambda: next(clock),
+    )
+
+    result, review = run_batched_review(
+        pr,
+        client,
+        max_seconds=10,
+    )
+
+    assert len(client.calls) == 1
+    assert not review.complete
+    assert result.context.analyzed_files == ()
+
+    assert len(result.context.skipped_files) == 1
+
+    skipped = result.context.skipped_files[0]
+
+    assert skipped.filename == "large.py"
+    assert "1/2 fragments" in skipped.reason
+    assert "Budget temporel atteint" in skipped.reason
+
+    assert result.response.tokens == 100
+    assert len(review.findings) == 1
+
+
+def test_batch_invalid_time_budget():
+    pr = make_pr(make_file())
+    client = FakeClient()
+
+    with pytest.raises(
+        AnalysisError,
+        match="Budget temporel invalide",
+    ):
+        run_batched_review(
+            pr,
+            client,
+            max_seconds=0,
+        )
+
+    assert client.calls == []

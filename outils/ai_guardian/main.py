@@ -6,12 +6,13 @@ import os
 import sys
 from pathlib import Path
 
-from .analyzer import AIAnalyzer, AnalysisError
+from .analyzer import AnalysisError
+from .batch_review import run_batched_review
 from .config import DEFAULT_MODEL, GUARDIAN_NAME, GUARDIAN_VERSION
 from .github_client import GitHubClient, GitHubError
 from .ollama_client import OllamaClient, OllamaError
 from .reporter import build_report, write_reports
-from .security import ValidationError, validate_analysis
+from .security import ValidationError
 
 
 class ConfigurationError(RuntimeError):
@@ -63,26 +64,48 @@ def run_review(
     print(f"Lignes ajoutees : {pr.additions}")
     print(f"Lignes supprimees : {pr.deletions}")
 
-    # Etape 2 : preparation du contexte et inference.
-    print("[2/5] Analyse intelligente du code...")
 
-    ollama = OllamaClient(model=DEFAULT_MODEL)
-    analyzer = AIAnalyzer(ollama)
+    # Etape 2 : analyse intelligente et validation par lots.
+    print("[2/5] Analyse intelligente du code par lots...")
 
-    result = analyzer.analyze(pr)
+    ollama = OllamaClient(
+        model=DEFAULT_MODEL,
+        timeout=240,
+    )
+
+    result, review = run_batched_review(
+        pr,
+        ollama,
+    )
 
     print(f"Modele : {result.response.model}")
-    print(f"Duree : {result.response.duration:.2f} secondes")
+    print(
+        f"Duree cumulee : "
+        f"{result.response.duration:.2f} secondes"
+    )
     print(f"Tokens generes : {result.response.tokens}")
+    print(
+        f"Vitesse moyenne de generation : "
+        f"{result.response.tokens_per_second:.2f} tokens/s"
+    )
 
-    # Etape 3 : validation deterministe.
-    print("[3/5] Validation des observations...")
-
-    review = validate_analysis(result)
+    # Etape 3 : presentation des resultats valides.
+    print("[3/5] Consolidation des observations...")
 
     print(f"Observations retenues : {len(review.findings)}")
     print(f"Observations rejetees : {len(review.rejected_findings)}")
     print(f"Analyse complete : {review.complete}")
+
+    print(
+        f"Fichiers entierement analyses : "
+        f"{len(result.context.analyzed_files)}/{len(pr.files)}"
+    )
+
+    print(
+        f"Fichiers exclus ou partiels : "
+        f"{len(result.context.skipped_files)}"
+    )
+
 
     # Etape 4 : construction du rapport.
     print("[4/5] Construction du rapport structure...")

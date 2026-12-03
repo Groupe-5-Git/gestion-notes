@@ -70,8 +70,9 @@ def mock_clients(monkeypatch):
             return pr
 
     class FakeOllamaClient:
-        def __init__(self, model):
+        def __init__(self, model, timeout=300):
             self.model = model
+            assert timeout == 240
 
         def chat(self, system, prompt):
             data = json.loads(prompt)
