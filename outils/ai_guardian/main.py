@@ -9,6 +9,11 @@ from pathlib import Path
 from .analyzer import AnalysisError
 from .batch_review import run_batched_review
 from .config import DEFAULT_MODEL, GUARDIAN_NAME, GUARDIAN_VERSION
+from .gemini_client import (
+    DEFAULT_GEMINI_MODEL,
+    GeminiClient,
+    GeminiError,
+)
 from .github_client import GitHubClient, GitHubError
 from .ollama_client import OllamaClient, OllamaError
 from .reporter import build_report, write_reports
@@ -39,6 +44,8 @@ def run_review(
     expected_head_sha: str,
     expected_base_sha: str,
     output_dir: Path,
+    provider: str = "ollama",
+    model: str | None = None,
 ) -> tuple[Path, Path]:
     """Execute une revue complete et genere les rapports."""
 
@@ -68,14 +75,39 @@ def run_review(
     # Etape 2 : analyse intelligente et validation par lots.
     print("[2/5] Analyse intelligente du code par lots...")
 
-    ollama = OllamaClient(
-        model=DEFAULT_MODEL,
-        timeout=240,
-    )
+    if provider == "gemini":
+        client = GeminiClient(
+            model=model or DEFAULT_GEMINI_MODEL,
+            timeout=60,
+        )
+
+        max_batches = 40
+        max_seconds = 300
+
+    elif provider == "ollama":
+        client = OllamaClient(
+            model=model or DEFAULT_MODEL,
+            timeout=240,
+        )
+
+        max_batches = 6
+        max_seconds = 900
+
+    else:
+        raise ConfigurationError(
+            "Fournisseur IA inconnu."
+        )
+
+    print(f"Fournisseur : {provider}")
+    print(f"Modele demande : {client.model}")
+    print(f"Budget maximal : {max_batches} lots")
+    print(f"Budget temporel : {max_seconds} secondes")
 
     result, review = run_batched_review(
         pr,
-        ollama,
+        client,
+        max_batches=max_batches,
+        max_seconds=max_seconds,
     )
 
     print(f"Modele : {result.response.model}")
@@ -144,6 +176,18 @@ def main(argv=None) -> int:
         help="Repertoire de destination des rapports",
     )
 
+    parser.add_argument(
+        "--provider",
+        choices=("ollama", "gemini"),
+        default="ollama",
+        help="Fournisseur du moteur IA",
+    )
+
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Modele IA a utiliser",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -172,12 +216,15 @@ def main(argv=None) -> int:
             expected_head_sha=expected_head_sha,
             expected_base_sha=expected_base_sha,
             output_dir=args.output_dir,
+            provider=args.provider,
+            model=args.model,
         )
 
     except (
         ConfigurationError,
         GitHubError,
         OllamaError,
+        GeminiError,
         AnalysisError,
         ValidationError,
     ) as error:

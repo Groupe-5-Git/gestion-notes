@@ -230,3 +230,83 @@ def test_main_invalid_model_response(
 
     assert code == 1
     assert not output.exists()
+
+
+
+def test_main_gemini_review(
+    configured_env,
+    mock_clients,
+    monkeypatch,
+    tmp_path,
+):
+    class FakeGeminiClient:
+        def __init__(self, model, timeout=60):
+            assert model == "gemini-3.5-flash-lite"
+            assert timeout == 60
+            self.model = model
+
+        def chat(self, system, prompt):
+            data = json.loads(prompt)
+
+            assert data["number"] == 44
+
+            return AIResponse(
+                content=json.dumps(mock_clients),
+                model=self.model,
+                duration=1.25,
+                tokens=150,
+                tokens_per_second=0.0,
+            )
+
+    monkeypatch.setattr(
+        guardian_main,
+        "GeminiClient",
+        FakeGeminiClient,
+    )
+
+    original_review = guardian_main.run_batched_review
+
+    def check_budget(
+        pr,
+        client,
+        *,
+        max_batches,
+        max_seconds,
+    ):
+        assert max_batches == 40
+        assert max_seconds == 300
+
+        return original_review(
+            pr,
+            client,
+            max_batches=max_batches,
+            max_seconds=max_seconds,
+        )
+
+    monkeypatch.setattr(
+        guardian_main,
+        "run_batched_review",
+        check_budget,
+    )
+
+    output = tmp_path / "reports"
+
+    code = guardian_main.main([
+        "--provider", "gemini",
+        "--output-dir", str(output),
+    ])
+
+    assert code == 0
+
+    report = json.loads(
+        (output / "review.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert report["statistics"]["accepted"] == 1
+    assert report["coverage"]["percentage"] == 100
+    assert report["human_review_required"] is True
+    assert report["inference"]["model"] == (
+        "gemini-3.5-flash-lite"
+    )

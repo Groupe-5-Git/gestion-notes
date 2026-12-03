@@ -16,6 +16,7 @@ from .analyzer import (
     patch_is_complete,
 )
 from .config import MAX_CONTEXT_CHARS, MAX_PATCH_CHARS, RISK_LEVELS, SYSTEM_PROMPT
+from .gemini_client import GeminiClient, GeminiError
 from .github_client import PullRequest
 from .ollama_client import AIResponse, OllamaClient, OllamaError
 from .patches import PatchSplitError, split_patch
@@ -172,7 +173,7 @@ def aggregate_metrics(
 
 def run_batched_review(
     pr: PullRequest,
-    client: OllamaClient,
+    client: OllamaClient | GeminiClient,
     max_batches: int = MAX_BATCHES,
     max_seconds: float = MAX_REVIEW_SECONDS,
 ) -> tuple[AnalysisResult, ValidatedReview]:
@@ -257,11 +258,11 @@ def run_batched_review(
 
             review = validate_analysis(result)
 
-        except OllamaError:
+        except (OllamaError, GeminiError):
             for filename in context.analyzed_files:
                 failed.setdefault(
                     filename,
-                    "Echec de l'inference Ollama",
+                    "Echec de l'inference du modele",
                 )
 
             print(f"Lot {index} : inference en echec")

@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass, replace
 
 from .config import MAX_CONTEXT_CHARS, MAX_PATCH_CHARS, SYSTEM_PROMPT
+from .gemini_client import GeminiClient
 from .github_client import ChangedFile, PullRequest
 from .ollama_client import AIResponse, OllamaClient
 
@@ -138,7 +139,7 @@ def build_context(
 class AIAnalyzer:
     """Orchestre l'analyse semantique d'une pull request."""
 
-    def __init__(self, client: OllamaClient):
+    def __init__(self, client: OllamaClient | GeminiClient):
         self.client = client
 
     def analyze(self, pr: PullRequest) -> AnalysisResult:

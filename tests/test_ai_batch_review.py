@@ -9,6 +9,7 @@ from outils.ai_guardian.batch_review import (
     prepare_batches,
     run_batched_review,
 )
+from outils.ai_guardian.gemini_client import GeminiError
 from outils.ai_guardian.github_client import ChangedFile, PullRequest
 from outils.ai_guardian.ollama_client import AIResponse, OllamaError
 
@@ -331,3 +332,28 @@ def test_batch_invalid_time_budget():
         )
 
     assert client.calls == []
+
+
+def test_batch_gemini_partial_failure():
+    class FakeGeminiClient(FakeClient):
+        def chat(self, system, prompt):
+            if len(self.calls) == 1:
+                raise GeminiError("Erreur Gemini HTTP 503.")
+
+            return super().chat(system, prompt)
+
+    pr = make_pr(make_large_file())
+
+    result, review = run_batched_review(
+        pr,
+        FakeGeminiClient(),
+    )
+
+    assert not review.complete
+    assert len(review.findings) == 1
+    assert result.context.analyzed_files == ()
+    assert len(result.context.skipped_files) == 1
+
+    assert "Echec de l'inference" in (
+        result.context.skipped_files[0].reason
+    )
