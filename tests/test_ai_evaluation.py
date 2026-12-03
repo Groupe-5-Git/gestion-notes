@@ -2,6 +2,11 @@
 import json
 
 import pytest
+
+from outils.ai_guardian.analyzer import (
+    AIAnalyzer,
+    build_context,
+)
 from outils.ai_guardian.evaluer_ia import (
     DEFAULT_CASES,
     evaluate_case,
@@ -9,11 +14,6 @@ from outils.ai_guardian.evaluer_ia import (
     make_evaluation_pr,
     run_evaluation,
     write_evaluation,
-)
-
-from outils.ai_guardian.analyzer import (
-    AIAnalyzer,
-    build_context,
 )
 from outils.ai_guardian.ollama_client import (
     AIResponse,
