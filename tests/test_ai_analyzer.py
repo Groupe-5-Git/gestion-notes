@@ -7,6 +7,7 @@ from outils.ai_guardian.analyzer import (
     AIAnalyzer,
     AnalysisError,
     build_context,
+    build_context_batches,
 )
 from outils.ai_guardian.config import MAX_PATCH_CHARS, SYSTEM_PROMPT
 from outils.ai_guardian.github_client import ChangedFile, PullRequest
@@ -153,3 +154,101 @@ def test_analyzer_inference(monkeypatch):
     assert result.response.model == "qwen2.5-coder:3b"
     assert result.response.tokens == 100
     assert result.context.analyzed_files == ("notes.py",)
+
+
+
+def test_batches_single_context():
+    pr = make_pr(
+        make_file("a.py"),
+        make_file("b.py"),
+    )
+
+    plan = build_context_batches(pr)
+
+    assert len(plan.contexts) == 1
+    assert plan.contexts[0].analyzed_files == (
+        "a.py", "b.py"
+    )
+    assert plan.skipped_files == ()
+
+
+def test_batches_multiple_contexts():
+    files = [
+        make_file("a.py"),
+        make_file("b.py"),
+        make_file("c.py"),
+    ]
+
+    pr = make_pr(*files)
+
+    limit = len(
+        build_context(make_pr(files[0])).prompt
+    )
+
+    plan = build_context_batches(
+        pr,
+        max_chars=limit,
+    )
+
+    assert len(plan.contexts) == 3
+
+    analyzed = [
+        filename
+        for context in plan.contexts
+        for filename in context.analyzed_files
+    ]
+
+    assert analyzed == ["a.py", "b.py", "c.py"]
+    assert plan.skipped_files == ()
+
+    assert all(
+        len(context.prompt) <= limit
+        for context in plan.contexts
+    )
+
+
+def test_batches_unavailable_patch():
+    unavailable = ChangedFile(
+        filename="image.png",
+        status="modified",
+        additions=0,
+        deletions=0,
+        patch=None,
+    )
+
+    plan = build_context_batches(
+        make_pr(make_file(), unavailable)
+    )
+
+    assert len(plan.contexts) == 1
+    assert len(plan.skipped_files) == 1
+    assert plan.skipped_files[0].filename == "image.png"
+
+
+def test_batches_large_patch():
+    large = ChangedFile(
+        filename="large.py",
+        status="added",
+        additions=1,
+        deletions=0,
+        patch="@@ -0,0 +1 @@\n+" + "x" * MAX_PATCH_CHARS,
+    )
+
+    plan = build_context_batches(
+        make_pr(make_file(), large)
+    )
+
+    assert len(plan.contexts) == 1
+    assert len(plan.skipped_files) == 1
+    assert plan.skipped_files[0].filename == "large.py"
+
+
+def test_batches_no_analyzable_files():
+    with pytest.raises(
+        AnalysisError,
+        match="Aucun fichier analysable",
+    ):
+        build_context_batches(
+            make_pr(make_file()),
+            max_chars=1,
+        )
