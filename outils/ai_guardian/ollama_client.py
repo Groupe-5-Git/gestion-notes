@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from .config import REVIEW_SCHEMA
+
 
 class OllamaError(RuntimeError):
     """Erreur de communication ou d'inference avec Ollama."""
@@ -38,20 +40,30 @@ class OllamaClient:
     def chat(self, system: str, prompt: str) -> AIResponse:
         """Envoie une requete au modele et valide sa reponse."""
 
+
         payload = {
             "model": self.model,
             "stream": False,
-            "format": "json",
+            "format": REVIEW_SCHEMA,
+            "keep_alive": "20m",
             "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": prompt},
+                {
+                    "role": "system",
+                    "content": system,
+                },
+                {
+                    "role": "user",
+                    "content": prompt,
+                },
             ],
             "options": {
                 "temperature": 0,
                 "num_ctx": 8192,
-                "num_predict": 2048,
+                "num_predict": 1024,
+                "seed": 42,
             },
         }
+
 
         request = Request(
             self.url,

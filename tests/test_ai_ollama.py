@@ -15,8 +15,14 @@ def mock_response(monkeypatch, payload):
     def fake_urlopen(request, timeout):
         body = json.loads(request.data)
 
-        assert body["format"] == "json"
+        assert body["format"] == ollama_client.REVIEW_SCHEMA
+        assert body["format"]["type"] == "object"
+        assert body["format"]["additionalProperties"] is False
+        assert body["format"]["properties"]["findings"]["maxItems"] == 2
         assert body["stream"] is False
+        assert body["options"]["num_predict"] == 1024
+        assert body["options"]["temperature"] == 0
+        assert body["options"]["seed"] == 42
 
         return io.BytesIO(
             json.dumps(payload).encode("utf-8")
