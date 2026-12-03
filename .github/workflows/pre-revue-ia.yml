@@ -1,159 +1,224 @@
 
-name: Pré-revue IA
+name: AI Code Guardian - Pre-revue IA
 
 on:
   pull_request:
     branches:
       - develop
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: ai-guardian-${{ github.event.pull_request.number }}
+  group: ai-guardian-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  validation-ollama:
-    name: AI Code Guardian - Validation du moteur
+  analysis:
+    name: Analyse intelligente du code
+
     if: github.event.pull_request.head.repo.full_name == github.repository
+
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      pull-requests: read
 
     env:
       AI_MODEL: qwen2.5-coder:3b
+      OLLAMA_IMAGE: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
       OLLAMA_URL: http://127.0.0.1:11434
+      PYTHONUNBUFFERED: "1"
 
     steps:
-      - name: Vérifier les ressources du runner
+      - name: Recuperer le code source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Verifier Python et Docker
         run: |
-          echo "=== CPU ==="
-          nproc
-
-          echo "=== Memoire ==="
-          free -h
-
-          echo "=== Stockage ==="
+          python3 --version
+          docker --version
           df -h
 
-          echo "=== Docker ==="
-          docker --version
-
-      - name: Installer Ollama
+      - name: Demarrer le moteur Ollama
         run: |
-          docker pull ollama/ollama:latest
-
-          docker image inspect ollama/ollama:latest \
-            --format '{{index .RepoDigests 0}}'
+          docker pull "$OLLAMA_IMAGE"
 
           docker run -d \
-            --name ai-guardian \
+            --name ai-guardian-ollama \
             -p 127.0.0.1:11434:11434 \
-            ollama/ollama:latest
+            "$OLLAMA_IMAGE"
 
-      - name: Attendre le démarrage du moteur
+      - name: Attendre la disponibilite du moteur
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS "$OLLAMA_URL/api/version"; then
-              echo
-              echo "Ollama est operationnel."
+          for attempt in $(seq 1 60); do
+            if curl -fsS "$OLLAMA_URL/api/tags" > /dev/null; then
+              echo "Ollama est disponible."
               exit 0
             fi
 
             sleep 2
           done
 
-          docker logs ai-guardian
+          echo "Ollama ne repond pas."
           exit 1
 
-      - name: Télécharger le modèle IA
+      - name: Telecharger le modele IA
         run: |
-          docker exec ai-guardian ollama pull "$AI_MODEL"
-          docker exec ai-guardian ollama list
+          docker exec ai-guardian-ollama \
+            ollama pull "$AI_MODEL"
 
-      - name: Tester une inférence réelle
+          docker exec ai-guardian-ollama ollama list
+
+      - name: Identifier le modele utilise
         run: |
-          python - <<'PY'
-          import json
-          import os
-          import time
-          import urllib.request
+          curl -fsS "$OLLAMA_URL/api/tags" | jq -er \
+            '.models[] | select(.name == env.AI_MODEL) | .digest'
 
-          model = os.environ["AI_MODEL"]
-          url = os.environ["OLLAMA_URL"]
+      - name: Executer AI Code Guardian
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -m outils.ai_guardian.main \
+            --output-dir ai-guardian-reports
 
-          payload = {
-              "model": model,
-              "stream": False,
-              "messages": [
-                  {
-                      "role": "system",
-                      "content": (
-                          "Tu es un expert en revue de code Python. "
-                          "Identifie les bugs et propose une correction "
-                          "courte et precise. Reponds en francais."
-                      ),
-                  },
-                  {
-                      "role": "user",
-                      "content": (
-                          "Analyse cette fonction Python :\n\n"
-                          "def moyenne(notes):\n"
-                          "    return sum(notes) / len(notes)\n\n"
-                          "Identifie le bug potentiel et explique "
-                          "comment le corriger."
-                      ),
-                  },
-              ],
-              "options": {
-                  "temperature": 0,
-                  "num_predict": 512,
-                  "num_ctx": 4096,
-              },
-          }
+      - name: Verifier les rapports
+        run: |
+          test -s ai-guardian-reports/review.md
+          test -s ai-guardian-reports/review.json
 
-          request = urllib.request.Request(
-              f"{url}/api/chat",
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "Accept": "application/json",
-              },
-              method="POST",
-          )
+          jq -e '.human_review_required == true' \
+            ai-guardian-reports/review.json > /dev/null
 
-          debut = time.perf_counter()
+          echo "Rapports generes avec succes."
 
-          with urllib.request.urlopen(
-              request, timeout=300
-          ) as response:
-              resultat = json.load(response)
+      - name: Enregistrer les rapports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-guardian-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ai-guardian-reports/
+          retention-days: 14
+          if-no-files-found: error
 
-          duree = time.perf_counter() - debut
-          avis = resultat["message"]["content"].strip()
-
-          if not resultat.get("done") or not avis:
-              raise SystemExit("Inference incomplete ou vide.")
-
-          tokens = resultat.get("eval_count", 0)
-          generation = resultat.get("eval_duration", 0) / 1e9
-          vitesse = tokens / generation if generation else 0
-
-          print("=" * 60)
-          print("AI CODE GUARDIAN - PREMIERE INFERENCE")
-          print("=" * 60)
-          print(f"Modele : {model}")
-          print(f"Duree totale : {duree:.2f} secondes")
-          print(f"Tokens generes : {tokens}")
-          print(f"Vitesse : {vitesse:.2f} tokens/s")
-          print("=" * 60)
-          print(avis)
-          print("=" * 60)
-          print("INFERENCE REUSSIE")
-          PY
-
-      - name: Afficher les logs et nettoyer
+      - name: Nettoyer le conteneur Ollama
         if: always()
         run: |
-          docker logs --tail 30 ai-guardian || true
-          docker rm -f ai-guardian || true
+          docker rm -f ai-guardian-ollama 2>/dev/null || true
+
+  publication:
+    name: Publication du rapport GitHub
+
+    needs:
+      - analysis
+
+    if: github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Telecharger les rapports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ai-guardian-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ai-guardian-reports
+
+      - name: Verifier et publier le rapport
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REPORT_MD="ai-guardian-reports/review.md"
+          REPORT_JSON="ai-guardian-reports/review.json"
+
+          test -s "$REPORT_MD"
+          test -s "$REPORT_JSON"
+
+          # Verification de l'identite du rapport.
+          jq -e \
+            --arg number "$PR_NUMBER" \
+            --arg head "$EXPECTED_HEAD_SHA" \
+            --arg base "$EXPECTED_BASE_SHA" \
+            '
+              (.pull_request.number | tostring) == $number
+              and .pull_request.head_sha == $head
+              and .pull_request.base_sha == $base
+              and .human_review_required == true
+            ' "$REPORT_JSON" > /dev/null
+
+          # Verification de la taille du commentaire.
+          SIZE=$(wc -c < "$REPORT_MD")
+
+          if [ "$SIZE" -gt 60000 ]; then
+            echo "Rapport trop volumineux pour publication."
+            exit 1
+          fi
+
+          # Verification du marqueur AI Code Guardian.
+          if [ "$(head -n 1 "$REPORT_MD")" != "<!-- ai-code-guardian -->" ]; then
+            echo "Marqueur du rapport invalide."
+            exit 1
+          fi
+
+          # Verification de l'etat actuel de la pull request.
+          CURRENT_PR=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")
+
+          CURRENT_HEAD=$(jq -r '.head.sha' <<< "$CURRENT_PR")
+          CURRENT_BASE=$(jq -r '.base.sha' <<< "$CURRENT_PR")
+          CURRENT_STATE=$(jq -r '.state' <<< "$CURRENT_PR")
+
+          if [ "$CURRENT_HEAD" != "$EXPECTED_HEAD_SHA" ] || \
+             [ "$CURRENT_BASE" != "$EXPECTED_BASE_SHA" ] || \
+             [ "$CURRENT_STATE" != "open" ]; then
+            echo "Pull request modifiee ou fermee."
+            echo "Publication annulee pour eviter un rapport obsolete."
+            exit 1
+          fi
+
+          # Recherche du commentaire precedent du bot.
+          COMMENT_ID=$(gh api --paginate \
+            "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq '.[] | select(
+              .user.login == "github-actions[bot]"
+              and (.body | startswith("<!-- ai-code-guardian -->"))
+            ) | .id' | tail -n 1)
+
+          # Publication du Markdown comme donnee, jamais comme code.
+          if [ -n "$COMMENT_ID" ]; then
+            echo "Actualisation du rapport existant."
+
+            jq -Rs '{body: .}' "$REPORT_MD" | \
+              gh api --method PATCH \
+                "repos/$GH_REPO/issues/comments/$COMMENT_ID" \
+                --input - > /dev/null
+          else
+            echo "Creation du premier rapport."
+
+            jq -Rs '{body: .}' "$REPORT_MD" | \
+              gh api --method POST \
+                "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+                --input - > /dev/null
+          fi
+
+          echo "Rapport AI Code Guardian publie avec succes."
