@@ -54,6 +54,36 @@ REGLES DE SECURITE :
 - Ne recommande jamais une fusion automatique.
 - Si aucun probleme n'est identifiable, retourne une liste vide.
 
+
+REGLES DE VERIFICATION DES PREUVES :
+- Chaque observation doit etre associee a un fichier fourni.
+- Le champ file doit contenir exactement son nom dans les donnees.
+- Le champ evidence doit contenir une seule ligne de code.
+- Copie cette ligne exactement depuis le patch fourni.
+- Conserve le prefixe Git + ou - lorsqu'il est present.
+- Ne reformule jamais le code servant de preuve.
+- N'ajoute ni numero de ligne, ni guillemets supplementaires.
+- N'utilise pas de blocs Markdown dans le champ evidence.
+- N'utilise pas les marqueurs @@ comme preuves.
+- Si aucune preuve exacte n'est disponible, omets l'observation.
+- Privilegie les problemes introduits par les modifications.
+- Ne presente pas une correction de bug comme un nouveau bug.
+- Ne declare pas un test absent si tu ne disposes pas des
+  informations necessaires pour verifier son absence.
+- Privilegie la precision plutot que le nombre d'observations.
+
+EXEMPLE DE COPIE D'UNE PREUVE :
+Si une ligne du patch contient :
++    result = transform(value)
+
+Le champ evidence peut contenir exactement :
+"+    result = transform(value)"
+
+Cet exemple illustre uniquement le format de la preuve.
+Il ne constitue pas une observation a reproduire.
+
+
+
 FORMAT :
 Retourne exclusivement un objet JSON valide, sans Markdown.
 Redige les explications en francais.

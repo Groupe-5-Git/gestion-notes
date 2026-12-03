@@ -179,3 +179,49 @@ def test_security_evidence_different_versions():
     assert not patch_contains_evidence(
         patch, "old_code\nnew_code"
     )
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        (
+            "+    return sum(notes) / len(notes)",
+            "return sum(notes) / len(notes)",
+        ),
+        (
+            "-    return 0",
+            "return 0",
+        ),
+    ],
+)
+def test_security_accepts_exact_diff_line(evidence, expected):
+    review = make_review()
+    review["findings"][0]["evidence"] = evidence
+
+    result = validate_analysis(make_result(review))
+
+    assert len(result.findings) == 1
+    assert result.findings[0].evidence == expected
+    assert result.rejected_findings == ()
+    assert result.complete
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "+    return 0",
+        "+    return invented_function(notes)",
+    ],
+)
+def test_security_rejects_invalid_diff_line(evidence):
+    review = make_review()
+    review["findings"][0]["evidence"] = evidence
+
+    result = validate_analysis(make_result(review))
+
+    assert result.findings == ()
+    assert len(result.rejected_findings) == 1
+    assert "Preuve absente" in (
+        result.rejected_findings[0].reason
+    )
+    assert not result.complete

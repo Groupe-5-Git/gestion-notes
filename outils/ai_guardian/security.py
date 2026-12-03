@@ -145,6 +145,33 @@ def patch_contains_evidence(patch: str, evidence: str) -> bool:
     )
 
 
+def resolve_evidence(patch: str, evidence: str) -> str:
+    """Verifie une preuve et retourne son contenu source."""
+
+    # Cas d'une ligne copiee avec son prefixe Git.
+    if evidence.startswith(("+", "-")) and "\n" not in evidence:
+        inside_hunk = False
+
+        for line in patch.split("\n"):
+            if line.startswith("@@ "):
+                inside_hunk = True
+                continue
+
+            if inside_hunk and line == evidence:
+                source = line[1:].strip()
+
+                if len(source) < 3:
+                    raise ValidationError("Preuve insuffisante.")
+
+                return source
+
+    # Compatibilite avec les extraits de code sans prefixe Git.
+    if patch_contains_evidence(patch, evidence):
+        return evidence
+
+    raise ValidationError("Preuve absente du diff.")
+
+
 def validate_finding(data, patches: dict) -> Finding:
     """Valide une observation individuelle."""
 
@@ -181,8 +208,10 @@ def validate_finding(data, patches: dict) -> Finding:
     if len(evidence) < 3:
         raise ValidationError("Preuve insuffisante.")
 
-    if not patch_contains_evidence(patches[filename], evidence):
-        raise ValidationError("Preuve absente du diff.")
+    evidence = resolve_evidence(
+        patches[filename],
+        evidence,
+    )
 
     return Finding(
         severity=severity,
