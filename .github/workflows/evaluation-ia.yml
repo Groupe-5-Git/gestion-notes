@@ -1,0 +1,129 @@
+
+name: AI Code Guardian - Evaluation experimentale
+
+on:
+  push:
+    branches:
+      - feature/16-pre-revue-ia
+    paths:
+      - 'outils/ai_guardian/evaluation_cases.json'
+      - 'outils/ai_guardian/evaluer_ia.py'
+      - 'outils/ai_guardian/config.py'
+      - 'outils/ai_guardian/ollama_client.py'
+      - '.github/workflows/evaluation-ia.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-guardian-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evaluation:
+    name: Benchmark scientifique du modele
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      AI_MODEL: qwen2.5-coder:3b
+      OLLAMA_IMAGE: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+      OLLAMA_URL: http://127.0.0.1:11434
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Recuperer le code source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Identifier environnement experimental
+        run: |
+          python3 --version
+          docker --version
+          lscpu
+          free -h
+
+      - name: Demarrer Ollama
+        run: |
+          docker pull "$OLLAMA_IMAGE"
+
+          docker run -d \
+            --name ollama-evaluation \
+            -p 127.0.0.1:11434:11434 \
+            "$OLLAMA_IMAGE"
+
+      - name: Attendre la disponibilite du moteur
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS "$OLLAMA_URL/api/tags" > /dev/null; then
+              echo "Ollama est disponible."
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          echo "Ollama indisponible."
+          exit 1
+
+      - name: Telecharger le modele
+        run: |
+          docker exec ollama-evaluation \
+            ollama pull "$AI_MODEL"
+
+          docker exec ollama-evaluation ollama list
+
+      - name: Enregistrer les conditions experimentales
+        run: |
+          mkdir -p evaluation-results
+
+          git rev-parse HEAD > evaluation-results/commit.txt
+
+          curl -fsS "$OLLAMA_URL/api/tags" \
+            > evaluation-results/model.json
+
+          lscpu > evaluation-results/cpu.txt
+          free -h > evaluation-results/memory.txt
+
+          sha256sum \
+            outils/ai_guardian/evaluation_cases.json \
+            outils/ai_guardian/config.py \
+            outils/ai_guardian/ollama_client.py \
+            > evaluation-results/checksums.txt
+
+      - name: Executer le benchmark
+        run: |
+          python3 -m outils.ai_guardian.evaluer_ia \
+            --model "$AI_MODEL" \
+            --output evaluation-results/evaluation.json
+
+      - name: Afficher les resultats experimentaux
+        if: ${{ !cancelled() }}
+        run: |
+          test -s evaluation-results/evaluation.json
+
+          jq '{
+            model_requested,
+            total_cases,
+            successful_cases,
+            failed_cases,
+            human_annotation_required
+          }' evaluation-results/evaluation.json
+
+      - name: Enregistrer les resultats
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ai-guardian-evaluation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evaluation-results/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Nettoyer le moteur Ollama
+        if: always()
+        run: |
+          docker rm -f ollama-evaluation 2>/dev/null || true
