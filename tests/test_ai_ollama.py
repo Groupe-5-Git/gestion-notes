@@ -13,9 +13,20 @@ def mock_response(monkeypatch, payload):
     """Simule une reponse HTTP du moteur Ollama."""
 
     def fake_urlopen(request, timeout):
-        return io.BytesIO(json.dumps(payload).encode("utf-8"))
+        body = json.loads(request.data)
 
-    monkeypatch.setattr(ollama_client, "urlopen", fake_urlopen)
+        assert body["format"] == "json"
+        assert body["stream"] is False
+
+        return io.BytesIO(
+            json.dumps(payload).encode("utf-8")
+        )
+
+    monkeypatch.setattr(
+        ollama_client,
+        "urlopen",
+        fake_urlopen,
+    )
 
 
 def test_ollama_inference_success(monkeypatch):

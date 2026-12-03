@@ -41,6 +41,7 @@ class OllamaClient:
         payload = {
             "model": self.model,
             "stream": False,
+            "format": "json",
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
