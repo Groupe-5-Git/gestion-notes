@@ -300,7 +300,11 @@ def render_markdown(report: dict) -> str:
         "|---|---:|",
         f"| Duree totale | {metrics['duration_seconds']:.2f} s |",
         f"| Tokens generes | {metrics['tokens']} |",
-        f"| Vitesse | {metrics['tokens_per_second']:.2f} tokens/s |",
+        (
+    f"| Vitesse | {metrics['tokens_per_second']:.2f} tokens/s |"
+    if metrics["tokens_per_second"] > 0
+    else "| Vitesse | Non mesuree |"
+),
         "",
         "---",
         "",

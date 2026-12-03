@@ -103,6 +103,7 @@ def run_review(
     print(f"Budget maximal : {max_batches} lots")
     print(f"Budget temporel : {max_seconds} secondes")
 
+
     result, review = run_batched_review(
         pr,
         client,
@@ -116,13 +117,18 @@ def run_review(
         f"{result.response.duration:.2f} secondes"
     )
     print(f"Tokens generes : {result.response.tokens}")
-    print(
-        f"Vitesse moyenne de generation : "
-        f"{result.response.tokens_per_second:.2f} tokens/s"
-    )
+
+    if result.response.tokens_per_second > 0:
+        print(
+            f"Vitesse moyenne de generation : "
+            f"{result.response.tokens_per_second:.2f} tokens/s"
+        )
+    else:
+        print("Vitesse moyenne de generation : non mesuree")
 
     # Etape 3 : presentation des resultats valides.
     print("[3/5] Consolidation des observations...")
+
 
     print(f"Observations retenues : {len(review.findings)}")
     print(f"Observations rejetees : {len(review.rejected_findings)}")
