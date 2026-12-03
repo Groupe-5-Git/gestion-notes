@@ -21,7 +21,9 @@ jobs:
   analysis:
     name: Analyse intelligente du code
 
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && vars.AI_GUARDIAN_HYBRID_ENABLED != 'true'
 
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -123,7 +125,9 @@ jobs:
     needs:
       - analysis
 
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && vars.AI_GUARDIAN_HYBRID_ENABLED != 'true'
 
     runs-on: ubuntu-latest
     timeout-minutes: 5

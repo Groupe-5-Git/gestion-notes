@@ -1,0 +1,346 @@
+
+name: AI Code Guardian - Revue hybride
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Numero de la pull request"
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: ai-guardian-hybrid-${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Verification de la pull request
+
+    if: >-
+      github.ref == 'refs/heads/main'
+      && vars.AI_GUARDIAN_HYBRID_ENABLED == 'true'
+      && (
+        github.event_name == 'workflow_dispatch'
+        || (
+          github.event.workflow_run.event == 'pull_request'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_repository.full_name == github.repository
+        )
+      )
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    permissions:
+      pull-requests: read
+
+    outputs:
+      eligible: ${{ steps.pr.outputs.eligible }}
+      number: ${{ steps.pr.outputs.number }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      base_sha: ${{ steps.pr.outputs.base_sha }}
+
+    steps:
+      - name: Identifier et verifier la PR
+        id: pr
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MANUAL_PR: ${{ inputs.pr_number }}
+
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            NUMBER="$MANUAL_PR"
+          else
+            COUNT=$(jq -r \
+              '(.workflow_run.pull_requests // []) | length' \
+              "$GITHUB_EVENT_PATH")
+
+            if [ "$COUNT" != "1" ]; then
+              echo "PR non identifiable sans ambiguite."
+              exit 0
+            fi
+
+            NUMBER=$(jq -er \
+              '.workflow_run.pull_requests[0].number' \
+              "$GITHUB_EVENT_PATH")
+          fi
+
+          [[ "$NUMBER" =~ ^[1-9][0-9]*$ ]]
+
+          PR=$(gh api "repos/$GH_REPO/pulls/$NUMBER")
+
+          if ! jq -e --arg repo "$GH_REPO" '
+            .state == "open"
+            and .draft == false
+            and .base.ref == "develop"
+            and .base.repo.full_name == $repo
+            and .head.repo.full_name == $repo
+          ' <<< "$PR" > /dev/null; then
+            echo "PR non eligible."
+            exit 0
+          fi
+
+          HEAD_SHA=$(jq -er '.head.sha' <<< "$PR")
+          BASE_SHA=$(jq -er '.base.sha' <<< "$PR")
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            TESTED_HEAD=$(jq -r \
+              '.workflow_run.pull_requests[0].head.sha // empty' \
+              "$GITHUB_EVENT_PATH")
+
+            TESTED_BASE=$(jq -r \
+              '.workflow_run.pull_requests[0].base.sha // empty' \
+              "$GITHUB_EVENT_PATH")
+
+            if [ "$HEAD_SHA" != "$TESTED_HEAD" ] || \
+               [ "$BASE_SHA" != "$TESTED_BASE" ]; then
+              echo "CI obsolete ou commits non confirmes."
+              exit 0
+            fi
+          fi
+
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+          {
+            echo "eligible=true"
+            echo "number=$NUMBER"
+            echo "head_sha=$HEAD_SHA"
+            echo "base_sha=$BASE_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+  analysis:
+    name: Analyse hybride Gemini et Ollama
+
+    needs: resolve
+    if: needs.resolve.outputs.eligible == 'true'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    environment: ai-guardian-production
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ needs.resolve.outputs.number }}
+      EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+      EXPECTED_BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+
+      GEMINI_MODEL: gemini-3.5-flash-lite
+      OLLAMA_MODEL: qwen2.5-coder:3b
+      OLLAMA_IMAGE: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+      OLLAMA_URL: http://127.0.0.1:11434
+
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Recuperer uniquement le moteur approuve
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Executer le moteur principal Gemini
+        id: gemini
+        continue-on-error: true
+
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 -m outils.ai_guardian.main \
+            --provider gemini \
+            --model "$GEMINI_MODEL" \
+            --output-dir ai-guardian-reports
+
+          test -s ai-guardian-reports/review.json
+          test -s ai-guardian-reports/review.md
+
+          jq -e '.human_review_required == true' \
+            ai-guardian-reports/review.json > /dev/null
+
+      - name: Demarrer Ollama en cas d'echec Gemini
+        if: steps.gemini.outcome == 'failure'
+
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Gemini indisponible : activation du secours."
+
+          rm -rf ai-guardian-reports
+
+          docker pull "$OLLAMA_IMAGE"
+
+          docker run -d \
+            --name ai-guardian-ollama \
+            -p 127.0.0.1:11434:11434 \
+            "$OLLAMA_IMAGE"
+
+          READY=0
+
+          for attempt in $(seq 1 60); do
+            if curl -fsS "$OLLAMA_URL/api/tags" > /dev/null; then
+              READY=1
+              break
+            fi
+
+            sleep 2
+          done
+
+          test "$READY" = "1"
+
+          docker exec ai-guardian-ollama \
+            ollama pull "$OLLAMA_MODEL"
+
+      - name: Executer le moteur de secours
+        if: steps.gemini.outcome == 'failure'
+
+        run: |
+          python3 -m outils.ai_guardian.main \
+            --provider ollama \
+            --model "$OLLAMA_MODEL" \
+            --output-dir ai-guardian-reports
+
+      - name: Verifier le rapport final
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -s ai-guardian-reports/review.md
+          test -s ai-guardian-reports/review.json
+
+          jq -e \
+            --arg head "$EXPECTED_HEAD_SHA" \
+            --arg base "$EXPECTED_BASE_SHA" \
+            --arg number "$PR_NUMBER" '
+              .human_review_required == true
+              and .pull_request.head_sha == $head
+              and .pull_request.base_sha == $base
+              and (.pull_request.number | tostring) == $number
+            ' ai-guardian-reports/review.json > /dev/null
+
+      - name: Enregistrer les rapports
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ai-guardian-hybrid-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ai-guardian-reports/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Nettoyer Ollama
+        if: always()
+        run: |
+          docker rm -f ai-guardian-ollama 2>/dev/null || true
+
+  publication:
+    name: Publication securisee du rapport
+
+    needs:
+      - resolve
+      - analysis
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Telecharger les rapports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ai-guardian-hybrid-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ai-guardian-reports
+
+      - name: Verifier et publier le rapport
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.resolve.outputs.number }}
+          EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+          EXPECTED_BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REPORT_MD="ai-guardian-reports/review.md"
+          REPORT_JSON="ai-guardian-reports/review.json"
+
+          test -s "$REPORT_MD"
+          test -s "$REPORT_JSON"
+
+          jq -e \
+            --arg number "$PR_NUMBER" \
+            --arg head "$EXPECTED_HEAD_SHA" \
+            --arg base "$EXPECTED_BASE_SHA" '
+              (.pull_request.number | tostring) == $number
+              and .pull_request.head_sha == $head
+              and .pull_request.base_sha == $base
+              and .human_review_required == true
+            ' "$REPORT_JSON" > /dev/null
+
+          test "$(wc -c < "$REPORT_MD")" -le 60000
+
+          test "$(head -n 1 "$REPORT_MD")" = \
+            "<!-- ai-code-guardian -->"
+
+          CURRENT_PR=$(gh api \
+            "repos/$GH_REPO/pulls/$PR_NUMBER")
+
+          if ! jq -e \
+            --arg head "$EXPECTED_HEAD_SHA" \
+            --arg base "$EXPECTED_BASE_SHA" \
+            --arg repo "$GH_REPO" '
+              .state == "open"
+              and .head.sha == $head
+              and .base.sha == $base
+              and .head.repo.full_name == $repo
+              and .base.repo.full_name == $repo
+              and .base.ref == "develop"
+            ' <<< "$CURRENT_PR" > /dev/null; then
+            echo "Rapport obsolete : publication annulee."
+            exit 1
+          fi
+
+          COMMENT_ID=$(gh api --paginate \
+            "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq '.[] | select(
+              .user.login == "github-actions[bot]"
+              and (.body | startswith("<!-- ai-code-guardian -->"))
+            ) | .id' | tail -n 1)
+
+          if [ -n "$COMMENT_ID" ]; then
+            jq -Rs '{body: .}' "$REPORT_MD" | \
+              gh api --method PATCH \
+                "repos/$GH_REPO/issues/comments/$COMMENT_ID" \
+                --input - > /dev/null
+          else
+            jq -Rs '{body: .}' "$REPORT_MD" | \
+              gh api --method POST \
+                "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+                --input - > /dev/null
+          fi
+
+          echo "Rapport AI Code Guardian publie."
