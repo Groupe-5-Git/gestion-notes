@@ -17,3 +17,7 @@ Thumbs.db
 
 # Secrets
 .env
+
+# Rapports generes par AI Code Guardian
+/ai-guardian-reports/
+/evaluation-results/

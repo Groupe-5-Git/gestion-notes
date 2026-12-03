@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .analyzer import AIAnalyzer, AnalysisError
 from .config import DEFAULT_MODEL, GUARDIAN_VERSION
+from .gemini_client import DEFAULT_GEMINI_MODEL, GeminiClient, GeminiError
 from .github_client import ChangedFile, PullRequest
 from .ollama_client import OllamaClient, OllamaError
 from .security import ValidationError, validate_analysis
@@ -147,7 +148,7 @@ def evaluate_case(
         record["status"] = "invalid_response"
         record["error"] = str(error)
 
-    except (OllamaError, AnalysisError) as error:
+    except (OllamaError, GeminiError, AnalysisError) as error:
         record["status"] = "inference_failed"
         record["error"] = str(error)
 
@@ -156,7 +157,7 @@ def evaluate_case(
 
 def run_evaluation(
     cases: list[dict],
-    client: OllamaClient,
+    client: OllamaClient | GeminiClient,
 ) -> dict:
     """Execute les scenarios independamment."""
 
@@ -254,18 +255,35 @@ def main(argv=None) -> int:
     )
 
     parser.add_argument(
+    "--provider",
+    choices=("ollama", "gemini"),
+    default="ollama",
+    )
+
+    parser.add_argument(
         "--model",
-        default=DEFAULT_MODEL,
+        default=None,
     )
 
     args = parser.parse_args(argv)
 
     cases = load_cases(args.cases)
 
-    client = OllamaClient(
-        model=args.model,
-        timeout=240,
-    )
+    if args.provider == "gemini":
+        try:
+            client = GeminiClient(
+                model=args.model or DEFAULT_GEMINI_MODEL,
+                timeout=60,
+            )
+
+        except GeminiError as error:
+            print(f"Echec Gemini : {error}")
+            return 1
+    else:
+        client = OllamaClient(
+            model=args.model or DEFAULT_MODEL,
+            timeout=240,
+        )
 
     report = run_evaluation(cases, client)
 
